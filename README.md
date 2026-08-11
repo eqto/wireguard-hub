@@ -1,7 +1,7 @@
 # WireguardHub
 
 <p align="center">
-  <img src="docs/wireguardhub.svg" alt="WireguardHub logo" width="160">
+  <img src="docs/wghub-transparent.svg" alt="WireguardHub logo" width="160">
 </p>
 
 WireguardHub is a desktop app that gives you a **visual point-and-click interface** for [WireGuard](https://www.wireguard.com/) VPNs. Instead of logging into each server and typing commands, you manage all your VPN servers from one window — no agent or extra software needs to be installed on the servers.
