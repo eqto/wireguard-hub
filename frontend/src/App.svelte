@@ -10,6 +10,7 @@
   import Terminal from "./lib/components/Terminal.svelte";
   import ThemeToggle from "./lib/components/ThemeToggle.svelte";
   import LocalSetupModal from "./lib/components/LocalSetupModal.svelte";
+  import CredentialDialog from "./lib/components/CredentialDialog.svelte";
   import ConfirmDialog from "./lib/components/ConfirmDialog.svelte";
   import Toaster from "./lib/components/Toaster.svelte";
   import {
@@ -36,6 +37,8 @@
   let showLocalSetup = $state(false);
   let connecting = $state<string | null>(null);
   let pendingDelete = $state<any>(null);
+  let showCredentialDialog = $state(false);
+  let credentialServer = $state<any>(null);
 
   onMount(async () => {
     initTheme();
@@ -74,6 +77,15 @@
         showLocalSetup = true;
         return;
       }
+    } else {
+      // For remote servers: if no saved username, prompt for credentials
+      // before attempting to connect.
+      const server = $servers.find((s) => s.id === id);
+      if (server && !server.username) {
+        credentialServer = server;
+        showCredentialDialog = true;
+        return;
+      }
     }
     connecting = id;
     try {
@@ -92,7 +104,14 @@
           s.id === id ? { ...s, status: "offline" as const } : s,
         ),
       );
-      showToast(`Connection failed: ${msg}`, "error");
+      // Offer the credential dialog so the user can re-enter credentials.
+      const server = $servers.find((s) => s.id === id);
+      if (server && !server.isLocal) {
+        credentialServer = server;
+        showCredentialDialog = true;
+      } else {
+        showToast(`Connection failed: ${msg}`, "error");
+      }
     } finally {
       connecting = null;
     }
@@ -134,6 +153,36 @@
     } catch (e: any) {
       error.set(e?.message || String(e));
     }
+  }
+
+  async function handleOpenServer(serverData: any) {
+    try {
+      let saved: any;
+      if (editingServer) {
+        saved = await ServerService.UpdateServer(serverData);
+      } else {
+        saved = await ServerService.AddServer(serverData);
+      }
+      showAddServer = false;
+      editingServer = null;
+      await loadServers();
+      // Open the credential dialog with the saved server (which now has an ID).
+      credentialServer = saved;
+      showCredentialDialog = true;
+    } catch (e: any) {
+      error.set(e?.message || String(e));
+    }
+  }
+
+  function handleCredentialConnected(serverID: string) {
+    showCredentialDialog = false;
+    credentialServer = null;
+    servers.update((list) =>
+      list.map((s) =>
+        s.id === serverID ? { ...s, status: "connected" as const } : s,
+      ),
+    );
+    selectedServerId.set(serverID);
   }
 
   function handleDeleteServer(id: string) {
@@ -278,6 +327,7 @@
   <AddServerModal
     server={editingServer}
     onSave={handleSaveServer}
+    onOpen={handleOpenServer}
     onClose={() => {
       showAddServer = false;
       editingServer = null;
@@ -319,6 +369,17 @@
       selectedServerId.set("local");
     }}
     onClose={() => (showLocalSetup = false)}
+  />
+{/if}
+
+{#if showCredentialDialog && credentialServer}
+  <CredentialDialog
+    server={credentialServer}
+    onConnected={handleCredentialConnected}
+    onClose={() => {
+      showCredentialDialog = false;
+      credentialServer = null;
+    }}
   />
 {/if}
 

@@ -7,8 +7,8 @@ type ServerConfig struct {
 	Name        string `yaml:"name" json:"name"`
 	Host        string `yaml:"host" json:"host"`
 	Port        int    `yaml:"port" json:"port"`
-	Username    string `yaml:"username" json:"username"`
-	AuthMethod  string `yaml:"authMethod" json:"authMethod"`
+	Username    string `yaml:"username,omitempty" json:"username,omitempty"`
+	AuthMethod  string `yaml:"authMethod,omitempty" json:"authMethod,omitempty"`
 	Password    string `yaml:"password,omitempty" json:"password,omitempty"`
 	PrivateKey  string `yaml:"privateKey,omitempty" json:"privateKey,omitempty"`
 	Passphrase  string `yaml:"passphrase,omitempty" json:"passphrase,omitempty"`

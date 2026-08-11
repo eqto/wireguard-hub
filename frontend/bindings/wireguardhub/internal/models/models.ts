@@ -45,8 +45,8 @@ export interface ServerConfig {
     "name": string;
     "host": string;
     "port": number;
-    "username": string;
-    "authMethod": string;
+    "username"?: string;
+    "authMethod"?: string;
     "password"?: string;
     "privateKey"?: string;
     "passphrase"?: string;

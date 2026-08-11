@@ -20,6 +20,14 @@ export function ClearLocalSessionCredentials(): $CancellablePromise<boolean> {
     return $Call.ByID(1031904017);
 }
 
+/**
+ * ClearServerSessionCredentials drops any session-only credentials for a server
+ * and disconnects the cached client.
+ */
+export function ClearServerSessionCredentials(serverID: string): $CancellablePromise<boolean> {
+    return $Call.ByID(3709162241, serverID);
+}
+
 export function CloseAll(): $CancellablePromise<void> {
     return $Call.ByID(2684578068);
 }
@@ -46,6 +54,15 @@ export function SaveLocalConfig(cfg: models$0.LocalConfig): $CancellablePromise<
 
 export function SetLocalSessionCredentials(username: string, password: string): $CancellablePromise<boolean> {
     return $Call.ByID(1754628818, username, password);
+}
+
+/**
+ * SetServerSessionCredentials stores credentials for a remote server in memory
+ * only (not persisted to disk). The cached SSH client for the server is dropped
+ * so the next GetClient reconnects with the new credentials.
+ */
+export function SetServerSessionCredentials(serverID: string, creds: models$0.ServerConfig): $CancellablePromise<boolean> {
+    return $Call.ByID(4177133728, serverID, creds);
 }
 
 export function TestConnection(server: models$0.ServerConfig): $CancellablePromise<models$0.TestConnectionResult> {

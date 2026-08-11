@@ -17,16 +17,18 @@ import (
 const LocalServerID = "local"
 
 type Service struct {
-	mu          sync.RWMutex
-	servers     []models.ServerConfig
-	clients     map[string]ssh.Executor
-	localConfig *models.LocalConfig
-	localClient *local.Client
+	mu           sync.RWMutex
+	servers      []models.ServerConfig
+	clients      map[string]ssh.Executor
+	sessionCreds map[string]models.ServerConfig
+	localConfig  *models.LocalConfig
+	localClient  *local.Client
 }
 
 func NewService() *Service {
 	s := &Service{
-		clients: make(map[string]ssh.Executor),
+		clients:      make(map[string]ssh.Executor),
+		sessionCreds: make(map[string]models.ServerConfig),
 	}
 	s.load()
 	s.loadLocalConfig()
@@ -157,6 +159,7 @@ func (s *Service) DeleteServer(id string) (bool, error) {
 	}
 
 	s.disconnectClient(id)
+	delete(s.sessionCreds, id)
 
 	if err := s.save(); err != nil {
 		return false, err
@@ -264,10 +267,26 @@ func (s *Service) GetClient(serverID string) (ssh.Executor, error) {
 			break
 		}
 	}
+	// Snapshot session credentials (entered at connect time, not persisted) while
+	// still holding the lock, then apply them outside the lock below.
+	var sessionCreds models.ServerConfig
+	hasSessionCreds := false
+	if creds, ok := s.sessionCreds[serverID]; ok {
+		sessionCreds = creds
+		hasSessionCreds = true
+	}
 	s.mu.Unlock()
 
 	if !found {
 		return nil, fmt.Errorf("server not found: %s", serverID)
+	}
+
+	if hasSessionCreds {
+		server.Username = sessionCreds.Username
+		server.AuthMethod = sessionCreds.AuthMethod
+		server.Password = sessionCreds.Password
+		server.PrivateKey = sessionCreds.PrivateKey
+		server.Passphrase = sessionCreds.Passphrase
 	}
 
 	// Resolve jump host outside the lock to avoid deadlock (jump's GetClient locks).
@@ -380,6 +399,38 @@ func (s *Service) ClearLocalSessionCredentials() (bool, error) {
 	s.loadLocalConfig()
 	s.localClient = nil
 
+	return true, nil
+}
+
+// SetServerSessionCredentials stores credentials for a remote server in memory
+// only (not persisted to disk). The cached SSH client for the server is dropped
+// so the next GetClient reconnects with the new credentials.
+func (s *Service) SetServerSessionCredentials(serverID string, creds models.ServerConfig) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if serverID == LocalServerID {
+		return false, fmt.Errorf("local server uses local credentials, not server session credentials")
+	}
+	s.sessionCreds[serverID] = models.ServerConfig{
+		Username:   creds.Username,
+		AuthMethod: creds.AuthMethod,
+		Password:   creds.Password,
+		PrivateKey: creds.PrivateKey,
+		Passphrase: creds.Passphrase,
+	}
+	s.disconnectClient(serverID)
+	return true, nil
+}
+
+// ClearServerSessionCredentials drops any session-only credentials for a server
+// and disconnects the cached client.
+func (s *Service) ClearServerSessionCredentials(serverID string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.sessionCreds, serverID)
+	s.disconnectClient(serverID)
 	return true, nil
 }
 

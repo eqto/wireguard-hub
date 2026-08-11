@@ -131,7 +131,7 @@
           {#if server.isLocal}
             This machine
           {:else}
-            {server.username}@{server.host}:{server.port}
+            {#if server.username}{server.username}@{/if}{server.host}:{server.port}
           {/if}
         </div>
       </div>

@@ -1,32 +1,33 @@
 <script lang="ts">
-  import { X, Plug, LoaderCircle } from "@lucide/svelte";
-  import * as ServerService from "../../../bindings/wireguardhub/internal/server/service.js";
-  import { error, servers } from "../stores/servers";
-  import { showToast } from "../stores/toast";
-  import { unwrapResponse } from "../utils";
+  import { X, LoaderCircle } from "@lucide/svelte";
+  import { servers } from "../stores/servers";
 
   let {
     server = null,
     onSave,
+    onOpen,
     onClose,
   }: {
     server?: any;
     onSave: (data: any) => void;
+    onOpen: (data: any) => void;
     onClose: () => void;
   } = $props();
 
   let name = $state(server?.name || "");
   let host = $state(server?.host || "");
   let port = $state(server?.port || 22);
-  let username = $state(server?.username || "root");
+  let viaServerId = $state(server?.viaServerId || "");
+  let saving = $state(false);
+
+  // Credential fields are kept in hidden state (not shown in this modal) so
+  // editing a server preserves any previously saved credentials. Credentials
+  // are collected at connect time via the CredentialDialog.
+  let username = $state(server?.username || "");
   let authMethod = $state(server?.authMethod || "password");
   let password = $state(server?.password || "");
   let privateKey = $state(server?.privateKey || "");
   let passphrase = $state(server?.passphrase || "");
-  let viaServerId = $state(server?.viaServerId || "");
-  let testing = $state(false);
-  let saving = $state(false);
-  let testResult = $state<{ success: boolean; message: string } | null>(null);
 
   // Candidates for jump host: exclude the server being edited and servers that
   // themselves use a jump host (single-hop constraint). Backend still validates.
@@ -34,60 +35,36 @@
     ($servers || []).filter((s) => s.id !== server?.id && !s.viaServerId),
   );
 
-  async function handleTest() {
-    testing = true;
-    testResult = null;
-    try {
-      const data = {
-        id: server?.id || "",
-        name: name,
-        host: host,
-        port: Number(port),
-        username: username,
-        authMethod: authMethod,
-        password: password,
-        privateKey: privateKey,
-        passphrase: passphrase,
-        viaServerId: viaServerId,
-      };
-      const result = await ServerService.TestConnection(data);
-      const r = unwrapResponse(result);
-      testResult = { success: r.success, message: r.message };
-    } catch (e: any) {
-      testResult = { success: false, message: e?.message || String(e) };
-    } finally {
-      testing = false;
-    }
+  function buildData() {
+    return {
+      id: server?.id || "",
+      name: name,
+      host: host,
+      port: Number(port),
+      username: username,
+      authMethod: authMethod,
+      password: password,
+      privateKey: privateKey,
+      passphrase: passphrase,
+      viaServerId: viaServerId,
+    };
   }
 
   async function handleSave() {
-    if (!name || !host || !username) return;
+    if (!name || !host) return;
     saving = true;
     try {
-      const data = {
-        id: server?.id || "",
-        name: name,
-        host: host,
-        port: Number(port),
-        username: username,
-        authMethod: authMethod,
-        password: password,
-        privateKey: privateKey,
-        passphrase: passphrase,
-        viaServerId: viaServerId,
-      };
-      const result = await ServerService.TestConnection(data);
-      const r = unwrapResponse(result);
-      if (!r.success) {
-        showToast(`Cannot save: ${r.message}`, "error");
-        testResult = { success: false, message: r.message };
-        return;
-      }
-      onSave(data);
-    } catch (e: any) {
-      const msg = e?.message || String(e);
-      showToast(`Connection test failed: ${msg}`, "error");
-      testResult = { success: false, message: msg };
+      onSave(buildData());
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function handleOpen() {
+    if (!name || !host) return;
+    saving = true;
+    try {
+      onOpen(buildData());
     } finally {
       saving = false;
     }
@@ -158,106 +135,36 @@
           </select>
         </div>
       {/if}
-
-      <div class="form-group">
-        <label class="label">Username</label>
-        <input
-          bind:value={username}
-          type="text"
-          placeholder="root"
-          class="input"
-        />
-      </div>
-
-      <div class="form-group">
-        <label class="label">Auth Method</label>
-        <div class="radio-row">
-          <label class="radio-label">
-            <input type="radio" bind:group={authMethod} value="password" />
-            <span style="color: var(--text-primary);">Password</span>
-          </label>
-          <label class="radio-label">
-            <input type="radio" bind:group={authMethod} value="key" />
-            <span style="color: var(--text-primary);">Private Key</span>
-          </label>
-        </div>
-      </div>
-
-      {#if authMethod === "password"}
-        <div class="form-group">
-          <label class="label">Password</label>
-          <input
-            bind:value={password}
-            type="password"
-            placeholder="••••••••"
-            class="input"
-            onkeydown={(e) => e.key === "Enter" && handleSave()}
-          />
-        </div>
-      {:else}
-        <div class="form-group">
-          <label class="label">Private Key</label>
-          <textarea
-            bind:value={privateKey}
-            placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-            rows="5"
-            class="input input-mono"
-          ></textarea>
-        </div>
-        <div class="form-group">
-          <label class="label">Passphrase (optional)</label>
-          <input
-            bind:value={passphrase}
-            type="password"
-            placeholder="••••••••"
-            class="input"
-            onkeydown={(e) => e.key === "Enter" && handleSave()}
-          />
-        </div>
-      {/if}
-
-      {#if testResult}
-        <div
-          class="test-result"
-          style={testResult.success
-            ? "background-color: rgba(22,163,74,0.1); color: var(--success);"
-            : "background-color: rgba(220,38,38,0.1); color: var(--danger);"}
-        >
-          {testResult.message}
-        </div>
-      {/if}
     </div>
 
     <div class="modal-footer">
       <button
-        onclick={handleTest}
-        disabled={testing || !host || !username}
-        class="btn btn-secondary"
+        onclick={onClose}
+        class="btn-text"
+        style="color: var(--text-secondary);"
       >
-        {#if testing}
-          <LoaderCircle class="icon spin" />
-        {:else}
-          <Plug class="icon" />
-        {/if}
-        Test Connection
+        Cancel
       </button>
       <div class="footer-actions">
         <button
-          onclick={onClose}
-          class="btn-text"
-          style="color: var(--text-secondary);"
+          onclick={handleSave}
+          disabled={!name || !host || saving}
+          class="btn btn-secondary"
         >
-          Cancel
+          {#if saving}
+            <LoaderCircle class="icon spin" />
+          {/if}
+          Save
         </button>
         <button
-          onclick={handleSave}
-          disabled={!name || !host || !username || saving}
+          onclick={handleOpen}
+          disabled={!name || !host || saving}
           class="btn btn-primary"
         >
           {#if saving}
             <LoaderCircle class="icon spin" />
           {/if}
-          {server ? "Update" : "Add"}
+          Open
         </button>
       </div>
     </div>
@@ -265,6 +172,63 @@
 </div>
 
 <style lang="scss">
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+
+  .modal {
+    background-color: var(--bg-primary);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 440px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .modal-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .close-btn {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:hover {
+      background-color: var(--bg-tertiary);
+    }
+  }
+
+  .modal-body {
+    padding: 24px;
+  }
+
+  .form-group {
+    margin-bottom: 16px;
+  }
+
   .form-row {
     display: flex;
     gap: 12px;
@@ -276,35 +240,43 @@
 
   .form-fixed-96 {
     width: 96px;
-
-    input[type="number"]::-webkit-inner-spin-button,
-    input[type="number"]::-webkit-outer-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
-
-    input[type="number"] {
-      -moz-appearance: textfield;
-    }
+    flex-shrink: 0;
   }
 
-  .radio-row {
-    display: flex;
-    gap: 16px;
+  .label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 6px;
+    color: var(--text-secondary);
   }
 
-  .radio-label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    font-size: 14px;
-  }
-
-  .test-result {
+  .input {
+    width: 100%;
     padding: 8px 12px;
+    border: 1px solid var(--border);
     border-radius: 8px;
     font-size: 14px;
+    background-color: var(--bg-secondary);
+    color: var(--text-primary);
+    outline: none;
+    transition: border-color 0.15s;
+
+    &:focus {
+      border-color: var(--accent);
+    }
+  }
+
+  .input-mono {
+    font-family: var(--font-mono, monospace);
+  }
+
+  .modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
   }
 
   .footer-actions {
@@ -320,5 +292,61 @@
     font-weight: 500;
     background: transparent;
     cursor: pointer;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.15s;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  .btn-primary {
+    background-color: var(--accent);
+    color: white;
+  }
+
+  .btn-secondary {
+    background-color: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
+
+  .icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .icon-lg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .icon-sm {
+    width: 14px;
+    height: 14px;
+  }
+
+  .spin {
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
   }
 </style>
