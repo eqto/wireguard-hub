@@ -11,6 +11,20 @@ decides which view or modal is visible. Backend calls go through generated
 bindings under `frontend/src/bindings/...` and are unwrapped with
 `unwrapResponse` (see `frontend/src/lib/utils.ts`).
 
+## System tray and window lifecycle
+
+The app registers a system tray icon (built from `build/icon.png`) with a
+tooltip "WireguardHub — click to show/hide" and a menu containing **Show
+WireguardHub** and **Quit**. Clicking the tray icon toggles the main window's
+visibility; the **Show WireguardHub** menu item reveals and focuses it;
+**Quit** terminates the app.
+
+Closing the main window (the `WindowClosing` event) is intercepted: the event
+is cancelled and the window is hidden to the tray instead of quitting. The app
+only terminates via the tray's **Quit** menu item. On macOS,
+`ApplicationShouldTerminateAfterLastWindowClosed` is `false` to match this
+behavior.
+
 ## Navigation overview
 
 The app has two layout modes, toggled by a button in the top-left of the server
