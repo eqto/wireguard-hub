@@ -10,6 +10,7 @@
   import Terminal from "./lib/components/Terminal.svelte";
   import ThemeToggle from "./lib/components/ThemeToggle.svelte";
   import LocalSetupModal from "./lib/components/LocalSetupModal.svelte";
+  import ConfirmDialog from "./lib/components/ConfirmDialog.svelte";
   import Toaster from "./lib/components/Toaster.svelte";
   import {
     initTheme,
@@ -34,6 +35,7 @@
   let peerIsClient = $state(false);
   let showLocalSetup = $state(false);
   let connecting = $state<string | null>(null);
+  let pendingDelete = $state<any>(null);
 
   onMount(async () => {
     initTheme();
@@ -134,7 +136,15 @@
     }
   }
 
-  async function handleDeleteServer(id: string) {
+  function handleDeleteServer(id: string) {
+    const server = $servers.find((s) => s.id === id);
+    pendingDelete = server || { id, name: id };
+  }
+
+  async function confirmDeleteServer() {
+    if (!pendingDelete) return;
+    const id = pendingDelete.id;
+    pendingDelete = null;
     try {
       await ServerService.DeleteServer(id);
       selectedServerId.set(null);
@@ -309,6 +319,18 @@
       selectedServerId.set("local");
     }}
     onClose={() => (showLocalSetup = false)}
+  />
+{/if}
+
+{#if pendingDelete}
+  <ConfirmDialog
+    title="Delete server"
+    message={`Are you sure you want to delete "${pendingDelete.name}"? This cannot be undone.`}
+    confirmLabel="Delete"
+    cancelLabel="Cancel"
+    danger={true}
+    onConfirm={confirmDeleteServer}
+    onCancel={() => (pendingDelete = null)}
   />
 {/if}
 
