@@ -111,13 +111,24 @@
         return;
       }
     } else {
-      // For remote servers: if no saved username, prompt for credentials
-      // before attempting to connect.
+      // For remote servers: prompt for credentials only if there are no
+      // persisted credentials AND no in-memory session credentials for this
+      // session. The backend is the single source of truth for session
+      // credentials — the frontend never stores them itself.
       const server = $servers.find((s) => s.id === id);
       if (server && !server.username) {
-        credentialServer = server;
-        showCredentialDialog = true;
-        return;
+        let hasSessionCreds = false;
+        try {
+          const result = await ServerService.HasServerSessionCredentials(id);
+          hasSessionCreds = !!unwrapResponse(result);
+        } catch {
+          hasSessionCreds = false;
+        }
+        if (!hasSessionCreds) {
+          credentialServer = server;
+          showCredentialDialog = true;
+          return;
+        }
       }
     }
     connecting = id;
@@ -140,6 +151,14 @@
       // Offer the credential dialog so the user can re-enter credentials.
       const server = $servers.find((s) => s.id === id);
       if (server && !server.isLocal) {
+        // Drop any stale session credentials so the backend doesn't keep
+        // trying with the failed creds. The frontend never holds the
+        // credentials itself — this just asks the backend to forget them.
+        try {
+          await ServerService.ClearServerSessionCredentials(id);
+        } catch {
+          // ignore — open the dialog anyway
+        }
         credentialServer = server;
         showCredentialDialog = true;
       } else {
@@ -171,6 +190,27 @@
     } finally {
       loading.set(false);
     }
+  }
+
+  // handleDisconnectServer clears the backend's in-memory session credentials
+  // for the selected remote server, resets its status dot, and returns to the
+  // server list. The frontend never holds the credentials itself — this just
+  // asks the backend to forget them. Re-selecting the server will re-prompt
+  // for credentials.
+  async function handleDisconnectServer() {
+    const id = $selectedServerId;
+    if (!id) return;
+    try {
+      await ServerService.ClearServerSessionCredentials(id);
+    } catch {
+      // ignore — still navigate back
+    }
+    servers.update((list) =>
+      list.map((s) =>
+        s.id === id ? { ...s, status: "untested" as const } : s,
+      ),
+    );
+    selectedServerId.set(null);
   }
 
   async function handleSaveServer(serverData: any) {
@@ -306,6 +346,7 @@
             onViewConfig={handleViewConfig}
             onEditServer={handleEditServer}
             onDeleteServer={handleDeleteServer}
+            onDisconnect={handleDisconnectServer}
             onBack={() => selectedServerId.set(null)}
             {refreshTrigger}
           />
@@ -329,6 +370,7 @@
           onViewConfig={handleViewConfig}
           onEditServer={handleEditServer}
           onDeleteServer={handleDeleteServer}
+          onDisconnect={handleDisconnectServer}
           onBack={() => selectedServerId.set(null)}
           {refreshTrigger}
         />

@@ -48,6 +48,18 @@ export function GetServers(): $CancellablePromise<models$0.ServerConfig[] | null
     return $Call.ByID(247613383);
 }
 
+/**
+ * HasServerSessionCredentials reports whether in-memory (non-persisted)
+ * session credentials are stored for the given server. The frontend uses this
+ * to decide whether to re-prompt for credentials when re-selecting a server
+ * from the list, without ever holding the credentials itself. Returns false
+ * for the local server, which uses local sudo config rather than server
+ * session credentials.
+ */
+export function HasServerSessionCredentials(serverID: string): $CancellablePromise<boolean> {
+    return $Call.ByID(3197142552, serverID);
+}
+
 export function SaveLocalConfig(cfg: models$0.LocalConfig): $CancellablePromise<boolean> {
     return $Call.ByID(771587187, cfg);
 }

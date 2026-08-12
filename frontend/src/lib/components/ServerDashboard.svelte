@@ -25,6 +25,7 @@
   import Power from "@lucide/svelte/icons/power";
   import PlugZap from "@lucide/svelte/icons/plug-zap";
   import Plug from "@lucide/svelte/icons/plug";
+  import LogOut from "@lucide/svelte/icons/log-out";
 
   let {
     serverId,
@@ -34,6 +35,7 @@
     onViewConfig,
     onEditServer,
     onDeleteServer,
+    onDisconnect,
     onBack,
     refreshTrigger = 0,
   }: {
@@ -44,6 +46,7 @@
     onViewConfig: (name: string, content: string) => void;
     onEditServer: (server: any) => void;
     onDeleteServer: (id: string) => void;
+    onDisconnect?: () => void;
     onBack?: () => void;
     refreshTrigger?: number;
   } = $props();
@@ -309,6 +312,15 @@
           >
             <Trash2 class="icon" style="color: var(--danger);" />
           </button>
+          {#if onDisconnect}
+            <button
+              onclick={onDisconnect}
+              class="btn-icon"
+              title="Disconnect and clear session credentials"
+            >
+              <LogOut class="icon" style="color: var(--text-secondary);" />
+            </button>
+          {/if}
         {/if}
       </div>
     </div>

@@ -66,6 +66,29 @@ list and persisted in `localStorage["wg-admin-view-mode"]` (default `grid`):
 
 Switching layout mode also clears the current selection.
 
+### Session credentials
+
+The Go backend is the single source of truth for remote-server credentials.
+The frontend never stores the username or password itself — it only holds them
+in transient form-state inside the credential input modals and passes them
+straight to backend methods. The backend keeps two kinds of credentials:
+
+- **Persisted** — saved to the config file when the user checks "Save password"
+  in `CredentialDialog` (or fills the password field in `AddServerModal`).
+  These survive app restarts.
+- **Session-only** — held in memory in the backend's `sessionCreds` map when
+  the user connects with "Save password" unchecked. They are dropped on
+  disconnect or when the app exits, and never written to disk.
+
+Once a remote server has been connected (with or without saved password),
+re-selecting it from the server list reuses the existing credentials and goes
+straight to the dashboard without re-prompting. The frontend asks the backend
+`HasServerSessionCredentials` to decide whether to skip the credential dialog;
+it never inspects or holds the credentials itself. To force a re-prompt, the
+user clicks **Disconnect** in the dashboard (see below), which calls
+`ClearServerSessionCredentials` on the backend, resets the server's status dot
+to `untested`, and returns to the server list.
+
 A persistent **Terminal** panel sits at the bottom of the window in both modes,
 showing live SSH/WireGuard command output for the selected server. A floating
 **ThemeToggle** button (bottom-right) switches between dark and light themes
@@ -147,6 +170,11 @@ WireGuard on a single host.
 - Server info (when status loaded): OS, hostname, server IP.
 - **Refresh** button — re-runs `GetStatus` with a loading spinner.
 - **Edit** (pencil) and **Delete** (trash) — remote servers only.
+- **Disconnect** (log-out, remote servers only) — clears the backend's
+  in-memory session credentials for this server, resets its status dot to
+  `untested`, and returns to the server list. Re-selecting the server will
+  re-prompt for credentials. This is the way to "log out" of a server whose
+  password was not saved.
 
 **Body branches** (first match wins):
 

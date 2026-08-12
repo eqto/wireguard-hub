@@ -434,6 +434,22 @@ func (s *Service) ClearServerSessionCredentials(serverID string) (bool, error) {
 	return true, nil
 }
 
+// HasServerSessionCredentials reports whether in-memory (non-persisted)
+// session credentials are stored for the given server. The frontend uses this
+// to decide whether to re-prompt for credentials when re-selecting a server
+// from the list, without ever holding the credentials itself. Returns false
+// for the local server, which uses local sudo config rather than server
+// session credentials.
+func (s *Service) HasServerSessionCredentials(serverID string) (bool, error) {
+	if serverID == LocalServerID {
+		return false, nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.sessionCreds[serverID]
+	return ok, nil
+}
+
 func (s *Service) disconnectClient(serverID string) {
 	if client, ok := s.clients[serverID]; ok {
 		client.Close()
