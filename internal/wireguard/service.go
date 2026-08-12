@@ -12,8 +12,6 @@ import (
 	"wireguardhub/internal/models"
 	"wireguardhub/internal/server"
 	"wireguardhub/internal/ssh"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type Service struct {
@@ -35,115 +33,6 @@ type serverInfo struct {
 
 func NewService(serverSvc *server.Service) *Service {
 	return &Service{serverSvc: serverSvc, serverInfoCache: make(map[string]serverInfo)}
-}
-
-func (s *Service) InstallWireGuard(serverID string) (bool, error) {
-	client, err := s.serverSvc.GetClient(serverID)
-	if err != nil {
-		emitInstallDone(false, err.Error())
-		return false, err
-	}
-
-	emit := func(line string) {
-		application.Get().Event.Emit("ssh-terminal", map[string]interface{}{
-			"serverId": serverID,
-			"kind":     "output",
-			"line":     line,
-		})
-	}
-
-	fail := func(e error) (bool, error) {
-		emitInstallDone(false, e.Error())
-		return false, e
-	}
-
-	switch detectPackageManager(client) {
-	case "apt":
-		// Step 1: apt-get update
-		if err := s.runInstallStep(client, "sudo env DEBIAN_FRONTEND=noninteractive DEBCONF_NONINTERACTIVE_SEEN=true apt-get update -y 2>&1", emit); err != nil {
-			return fail(err)
-		}
-		// Step 2: apt-get install with retry for dpkg lock
-		installCmd := "sudo env DEBIAN_FRONTEND=noninteractive DEBCONF_NONINTERACTIVE_SEEN=true apt-get install -y wireguard wireguard-tools 2>&1"
-		var installErr error
-		for attempt := 1; attempt <= 6; attempt++ {
-			installErr = s.runInstallStep(client, installCmd, emit)
-			if installErr == nil {
-				break
-			}
-			errMsg := installErr.Error()
-			if (strings.Contains(errMsg, "lock") || strings.Contains(errMsg, "held by process")) && attempt < 6 {
-				emit(fmt.Sprintf("Waiting for package manager lock... (attempt %d/6)", attempt+1))
-				time.Sleep(5 * time.Second)
-				continue
-			}
-			break
-		}
-		if installErr != nil {
-			return fail(installErr)
-		}
-		emitInstallDone(true, "")
-		return true, nil
-
-	case "dnf":
-		if err := s.runInstallStep(client, "sudo dnf install -y wireguard-tools 2>&1", emit); err != nil {
-			return fail(err)
-		}
-		emitInstallDone(true, "")
-		return true, nil
-
-	case "yum":
-		if err := s.runInstallStep(client, "sudo bash -c 'yum install -y epel-release 2>&1 && yum install -y wireguard-tools 2>&1'", emit); err != nil {
-			return fail(err)
-		}
-		emitInstallDone(true, "")
-		return true, nil
-
-	case "pacman":
-		if err := s.runInstallStep(client, "sudo pacman -S --noconfirm wireguard-tools 2>&1", emit); err != nil {
-			return fail(err)
-		}
-		emitInstallDone(true, "")
-		return true, nil
-	}
-
-	return fail(fmt.Errorf("no supported package manager found (apt/dnf/yum/pacman)"))
-}
-
-// runInstallStep runs cmd via ExecStreaming, tracking the session for
-// cancellation (s.session) and clearing it on completion. Returns nil on
-// success.
-func (s *Service) runInstallStep(client ssh.Executor, cmd string, emit func(string)) error {
-	session, err := client.ExecStreaming(cmd, emit)
-	s.mu.Lock()
-	s.session = session
-	s.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.session = nil
-	s.mu.Unlock()
-	return nil
-}
-
-// emitInstallDone emits the wg-install-done event with the given result.
-func emitInstallDone(success bool, errMsg string) {
-	data := map[string]interface{}{"success": success}
-	if errMsg != "" {
-		data["error"] = errMsg
-	}
-	application.Get().Event.Emit("wg-install-done", data)
-}
-
-func (s *Service) CancelInstall() (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.session != nil {
-		s.session.Close()
-		s.session = nil
-	}
-	return true, nil
 }
 
 func (s *Service) GetStatus(serverID string) (models.WGStatus, error) {
@@ -332,46 +221,6 @@ func (s *Service) fillServerInfo(serverID string, client ssh.Executor, status *m
 		HasSystemd:     status.HasSystemd,
 	}
 	s.serverInfoMu.Unlock()
-}
-
-// detectPackageManager probes the host for a supported package manager and
-// returns its short name ("apt", "dnf", "yum", "pacman") or "" if none is
-// found.
-func detectPackageManager(client ssh.Executor) string {
-	switch {
-	case client.CommandExists("apt-get"):
-		return "apt"
-	case client.CommandExists("dnf"):
-		return "dnf"
-	case client.CommandExists("yum"):
-		return "yum"
-	case client.CommandExists("pacman"):
-		return "pacman"
-	}
-	return ""
-}
-
-// hasSystemd reports whether the host is booted with systemd and has
-// systemctl available. Used to decide whether wg-quick@<iface> service
-// management is possible.
-func hasSystemd(client ssh.Executor) bool {
-	if !client.CommandExists("systemctl") {
-		return false
-	}
-	if _, _, err := client.ExecSilent("test -d /run/systemd/system"); err != nil {
-		return false
-	}
-	return true
-}
-
-// isServiceEnabled reports whether wg-quick@<iface> is enabled in systemd.
-// Only returns true when `systemctl is-enabled` prints exactly "enabled".
-func isServiceEnabled(client ssh.Executor, iface string) bool {
-	out, _, err := client.ExecSilentF("systemctl is-enabled wg-quick@%s 2>/dev/null", iface)
-	if err != nil {
-		return false
-	}
-	return strings.TrimSpace(out) == "enabled"
 }
 
 func parseWGDump(output string) models.WGStatus {

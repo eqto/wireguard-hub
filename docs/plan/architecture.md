@@ -25,10 +25,19 @@ WireguardHub/
 │   ├── ssh/
 │   │   ├── client.go                    # SSH connection manager (password/key auth, jump host)
 │   │   └── executor.go                  # Executor interface (shared by SSH + local clients)
-│   ├── local/client.go                  # Local os/exec client — implements Executor
+│   ├── local/
+│   │   ├── client.go                    # Shared local Executor impl (struct, printf wrappers, delegating methods)
+│   │   ├── client_unix.go               # Unix exec (bash -c, sudo -S, processCloser) — `//go:build !windows`
+│   │   └── client_windows.go            # Windows exec stub (returns "not supported") — `//go:build windows`
 │   ├── server/service.go                # ServerService — CRUD, session pooling, local config
 │   └── wireguard/
-│       ├── service.go                   # Status, install, parsing, server-info caching
+│       ├── service.go                   # Status, parsing, server-info caching
+│       ├── install.go                   # InstallWireGuard dispatch + runInstallStep + emitInstallDone + CancelInstall
+│       ├── install_apt.go               # apt-get install (with dpkg-lock retry)
+│       ├── install_dnf.go               # dnf install
+│       ├── install_yum.go               # yum install (epel-release + wireguard-tools)
+│       ├── install_pacman.go            # pacman install
+│       ├── detect.go                    # detectPackageManager, hasSystemd, isServiceEnabled
 │       ├── interface.go                 # Interface lifecycle + service management
 │       └── peer.go                      # Peer add/remove/update + client config generation
 ├── frontend/
@@ -96,7 +105,7 @@ type Executor interface {
 
 Two implementations:
 - **`ssh.Client`** (`internal/ssh/client.go`) — connects via `golang.org/x/crypto/ssh`, supports password/private-key auth (with optional passphrase), jump hosts, sudo via `sudo -S` (password piped to stdin), and session pooling per server ID.
-- **`local.Client`** (`internal/local/client.go`) — runs commands locally via `os/exec` (`bash -c`), handles sudo the same way (`sudo -S` with password via stdin). Used for local mode (server ID `"local"`).
+- **`local.Client`** (`internal/local/`) — runs commands locally via `os/exec`. The shared `client.go` holds the struct, printf wrappers, and delegating methods; the OS-specific `execInternal` and `ExecStreaming` live in `client_unix.go` (`//go:build !windows`, bash + `sudo -S`) and `client_windows.go` (`//go:build windows`, stub that returns "not supported"). Used for local mode (server ID `"local"`).
 
 Both emit `ssh.ExecEvent`s (`command`/`output`/`done`) that the backend forwards to the frontend via the Wails `ssh-terminal` event, driving the Terminal panel. `ExecSilent*` variants skip event emission and are used for commands that touch private keys or config files.
 
@@ -119,14 +128,19 @@ Exposed to frontend via Wails bindings:
 `GetClient` caches active SSH sessions per server ID and auto-reconnects if a session drops. Jump hosts are resolved via `ViaServerID` (single hop only — a jump host cannot itself use a jump host).
 
 ### WireGuardService (`internal/wireguard/`)
-Split across three files but exposed as a single `Service` via Wails bindings:
+Split across multiple files but exposed as a single `Service` via Wails bindings:
 
-**`service.go`** — status, install, parsing:
+**`service.go`** — status, parsing, server-info caching:
 
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `GetStatus(serverID)` | `WGStatus` | List `.conf` files, parse each, merge live `wg show all dump` stats; detects `wg` presence and sudo access; caches server info (hostname, OS, IP, package manager, HasSystemd) |
-| `InstallWireGuard(serverID)` | `bool` | Streams `apt-get`/`dnf`/`yum`/`pacman` install (with dpkg-lock retry for apt); emits `wg-install-done` event |
+
+**`install.go`** + **`install_{apt,dnf,yum,pacman}.go`** + **`detect.go`** — install + detection:
+
+| Method | Returns | Description |
+|--------|---------|-------------|
+| `InstallWireGuard(serverID)` | `bool` | Dispatches to `installApt`/`installDnf`/`installYum`/`installPacman` based on `detectPackageManager`; emits `wg-install-done` event |
 | `CancelInstall()` | `bool` | Closes the running install session |
 
 **`interface.go`** — interface lifecycle:
@@ -156,7 +170,7 @@ Split across three files but exposed as a single `Service` via Wails bindings:
 
 ## Runtime Distro Detection
 
-There is no per-distro code or config. Instead the backend probes the host at runtime:
+There is no per-distro code or config. Instead the backend probes the host at runtime (helpers in `detect.go`):
 
 - **Package manager** — `client.CommandExists("apt-get"|"dnf"|"yum"|"pacman")` (first match wins). Used by `InstallWireGuard` and reported in `WGStatus.PackageManager`.
 - **Init system** — `hasSystemd(client)` checks `command -v systemctl` **and** `test -d /run/systemd/system`. When true, `wg-quick@<iface>` service management (enable/disable/start/stop/restart) is available; otherwise only direct `wg-quick up/down` is used.

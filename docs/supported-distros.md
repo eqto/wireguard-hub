@@ -51,7 +51,7 @@ In most cases **no code changes are needed** — if the distribution uses `apt`,
 
 If the distribution uses a different package manager or init system:
 
-1. **Package manager** — add a branch to `InstallWireGuard` in `internal/wireguard/service.go` keyed on `client.CommandExists("<pm>")`, and add it to the package-manager detection chain in `fillServerInfo`.
+1. **Package manager** — add a new `install_<pm>.go` file in `internal/wireguard/` with an `install<Pm>(client, emit) error` method, add a case to the `switch` in `internal/wireguard/install.go`'s `InstallWireGuard`, and add the package manager to the detection chain in `internal/wireguard/detect.go`'s `detectPackageManager` (also referenced by `fillServerInfo` in `service.go`).
 2. **Init system** — if it is not systemd, the systemd service-management methods will already gracefully fall back to `wg-quick up/down`. A new init system would require new service-control branches in `interface.go` (`BringUpInterface`, `BringDownInterface`, `RestartInterface`, `EnableService`, `DisableService`, `DeleteInterface`).
 3. **Update this document** — add the package manager / init system to the tables above.
 
