@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"embed"
+	"fmt"
 	"log"
+	"time"
 
 	"wireguardhub/internal/server"
 	"wireguardhub/internal/wireguard"
@@ -44,25 +47,32 @@ func main() {
 		URL:              "/",
 	})
 
-	trayMenu := application.NewMenu()
-	trayMenu.Add("Show WireguardHub").OnClick(func(ctx *application.Context) {
-		mainWindow.Show().Focus()
-	})
-	trayMenu.AddSeparator()
-	trayMenu.Add("Quit").OnClick(func(ctx *application.Context) {
-		app.Quit()
-	})
-
 	tray := app.SystemTray.New()
 	tray.SetIcon(trayIcon)
 	tray.SetTooltip("WireguardHub — click to show/hide")
-	tray.SetMenu(trayMenu)
-	tray.OnClick(func() {
-		if mainWindow.IsVisible() {
-			mainWindow.Hide()
-		} else {
-			mainWindow.Show().Focus()
+
+	// Build the initial menu, then keep it fresh in the background.
+	refreshTrayMenu(app, wgSvc, serverSvc, tray, mainWindow)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				refreshTrayMenu(app, wgSvc, serverSvc, tray, mainWindow)
+			}
 		}
+	}()
+
+	// Clicking the tray icon opens the dynamic menu (replaces the old
+	// toggle-window behavior). The window can still be hidden via its close
+	// button and shown via the menu's "Show WireguardHub" entry.
+	tray.OnClick(func() {
+		tray.ShowMenu()
 	})
 
 	mainWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
@@ -71,7 +81,87 @@ func main() {
 	})
 
 	err := app.Run()
+	cancel()
 	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+// refreshTrayMenu rebuilds the system tray menu from the local machine's
+// WireGuard interface state. When local sudo credentials are not configured,
+// a minimal Show/Quit menu is shown. When configured, each local interface
+// is listed with an online/offline indicator; selecting one shows the window
+// and emits a `tray-select-interface` event so the frontend can focus that
+// interface's card.
+func refreshTrayMenu(
+	app *application.App,
+	wgSvc *wireguard.Service,
+	serverSvc *server.Service,
+	tray *application.SystemTray,
+	mainWindow application.Window,
+) {
+	menu := application.NewMenu()
+
+	// Determine whether local management is configured.
+	cfg, err := serverSvc.GetLocalConfig()
+	configured := err == nil && cfg.Configured
+
+	if configured {
+		menu.Add("WireGuard Interfaces").SetEnabled(false)
+
+		ifaces, ifaceErr := wgSvc.GetLocalInterfaceSummary()
+		if ifaceErr != nil || len(ifaces) == 0 {
+			label := "No interfaces configured"
+			if ifaceErr != nil {
+				label = "Status unavailable"
+			}
+			menu.Add(label).SetEnabled(false)
+		} else {
+			for _, iface := range ifaces {
+				name := iface.Name
+				online := iface.Online
+
+				// Submenu title shows the interface name + current state.
+				stateLabel := "Online"
+				dot := "●"
+				if !online {
+					stateLabel = "Offline"
+					dot = "○"
+				}
+				sub := menu.AddSubmenu(fmt.Sprintf("%s  %s  (%s)", dot, name, stateLabel))
+
+				// Connect / Disconnect actions. Only the applicable one is
+				// enabled; clicking it toggles the interface and refreshes
+				// the menu.
+				connectItem := sub.Add("Connect")
+				connectItem.SetEnabled(!online)
+				connectItem.OnClick(func(ctx *application.Context) {
+					go func() {
+						_, _ = wgSvc.BringUpInterface(server.LocalServerID, name)
+						refreshTrayMenu(app, wgSvc, serverSvc, tray, mainWindow)
+					}()
+				})
+
+				disconnectItem := sub.Add("Disconnect")
+				disconnectItem.SetEnabled(online)
+				disconnectItem.OnClick(func(ctx *application.Context) {
+					go func() {
+						_, _ = wgSvc.BringDownInterface(server.LocalServerID, name)
+						refreshTrayMenu(app, wgSvc, serverSvc, tray, mainWindow)
+					}()
+				})
+			}
+		}
+		menu.AddSeparator()
+	}
+
+	menu.Add("Show WireguardHub").OnClick(func(ctx *application.Context) {
+		mainWindow.Show().Focus()
+	})
+	menu.AddSeparator()
+	menu.Add("Quit").OnClick(func(ctx *application.Context) {
+		app.Quit()
+	})
+
+	tray.SetMenu(menu)
 }

@@ -172,16 +172,40 @@ func (s *Service) DisableService(serverID string, name string) (bool, error) {
 // runInterfaceCmd runs either the systemctl or wg-quick command for an
 // interface, depending on whether systemd is available and the wg-quick@
 // unit is enabled. systemctlAction and wgQuickAction are used in the error
-// message for the respective branch.
+// message for the respective branch. The format strings may contain any
+// number of %s placeholders; each is substituted with the interface name.
 func runInterfaceCmd(client ssh.Executor, name, systemctlAction, wgQuickAction, systemctlFmt, wgQuickFmt string) error {
+	// Count %s placeholders and provide exactly that many name args, so
+	// formats with a single %s (e.g. "sudo systemctl stop wg-quick@%s") don't
+	// produce "%!(EXTRA ...)" output.
+	countVerbs := func(s string) int {
+		n := 0
+		for i := 0; i < len(s); i++ {
+			if s[i] == '%' && i+1 < len(s) {
+				if s[i+1] == 's' {
+					n++
+				}
+				i++
+			}
+		}
+		return n
+	}
+	expand := func(s string) string {
+		args := make([]any, countVerbs(s))
+		for i := range args {
+			args[i] = name
+		}
+		return fmt.Sprintf(s, args...)
+	}
+
 	if hasSystemd(client) && isServiceEnabled(client, name) {
-		_, stderr, err := client.ExecF(systemctlFmt, name, name)
+		_, stderr, err := client.Exec(expand(systemctlFmt))
 		if err != nil {
 			return fmt.Errorf("failed to %s: %s: %w", systemctlAction, stderr, err)
 		}
 		return nil
 	}
-	_, stderr, err := client.ExecF(wgQuickFmt, name, name)
+	_, stderr, err := client.Exec(expand(wgQuickFmt))
 	if err != nil {
 		return fmt.Errorf("failed to %s: %s: %w", wgQuickAction, stderr, err)
 	}

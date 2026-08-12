@@ -107,3 +107,11 @@ type TestConnectionResult struct {
 	Success bool   `yaml:"success" json:"success"`
 	Message string `yaml:"message" json:"message"`
 }
+
+// TrayInterface is a minimal interface summary used to populate the system
+// tray menu. Online is true when the interface is currently running (present
+// in `wg show all dump`).
+type TrayInterface struct {
+	Name   string `yaml:"name" json:"name"`
+	Online bool   `yaml:"online" json:"online"`
+}

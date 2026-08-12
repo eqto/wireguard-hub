@@ -61,6 +61,16 @@ export function GetInterfaceConfig(serverID: string, name: string): $Cancellable
     return $Call.ByID(3101484819, serverID, name);
 }
 
+/**
+ * GetLocalInterfaceSummary returns a minimal list of the local machine's
+ * WireGuard interfaces (one per /etc/wireguard/*.conf) with their online
+ * state. It uses only silent execs so it does not emit terminal events —
+ * suitable for background polling to keep the system tray menu fresh.
+ */
+export function GetLocalInterfaceSummary(): $CancellablePromise<models$0.TrayInterface[] | null> {
+    return $Call.ByID(1880731476);
+}
+
 export function GetStatus(serverID: string): $CancellablePromise<models$0.WGStatus> {
     return $Call.ByID(1337592116, serverID);
 }

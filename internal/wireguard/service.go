@@ -243,6 +243,55 @@ func (s *Service) GetStatus(serverID string) (models.WGStatus, error) {
 	return status, nil
 }
 
+// GetLocalInterfaceSummary returns a minimal list of the local machine's
+// WireGuard interfaces (one per /etc/wireguard/*.conf) with their online
+// state. It uses only silent execs so it does not emit terminal events —
+// suitable for background polling to keep the system tray menu fresh.
+func (s *Service) GetLocalInterfaceSummary() ([]models.TrayInterface, error) {
+	client, err := s.serverSvc.GetClient(server.LocalServerID)
+	if err != nil {
+		return []models.TrayInterface{}, err
+	}
+
+	// If wg is not installed, there are no interfaces to show.
+	if !client.CommandExists("wg") {
+		return []models.TrayInterface{}, nil
+	}
+
+	// Running interface names from `wg show all dump`.
+	running := map[string]bool{}
+	stdout, _, _ := client.ExecSilent("sudo wg show all dump")
+	if strings.TrimSpace(stdout) != "" {
+		for _, line := range strings.Split(stdout, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			fields := strings.Split(line, "\t")
+			if len(fields) > 0 && !strings.HasPrefix(fields[0], "peer") {
+				running[fields[0]] = true
+			}
+		}
+	}
+
+	// Configured interfaces from /etc/wireguard/*.conf.
+	confListOut, _, _ := client.ExecSilent("sudo bash -c 'ls /etc/wireguard/*.conf 2>/dev/null'")
+	result := []models.TrayInterface{}
+	for _, confPath := range strings.Split(strings.TrimSpace(confListOut), "\n") {
+		confPath = strings.TrimSpace(confPath)
+		if confPath == "" {
+			continue
+		}
+		base := filepath.Base(confPath)
+		ifaceName := strings.TrimSuffix(base, ".conf")
+		result = append(result, models.TrayInterface{
+			Name:   ifaceName,
+			Online: running[ifaceName],
+		})
+	}
+	return result, nil
+}
+
 func (s *Service) fillServerInfo(serverID string, client ssh.Executor, status *models.WGStatus) {
 	s.serverInfoMu.Lock()
 	cached, ok := s.serverInfoCache[serverID]

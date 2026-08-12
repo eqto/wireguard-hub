@@ -59,6 +59,16 @@ export interface TestConnectionResult {
     "message": string;
 }
 
+/**
+ * TrayInterface is a minimal interface summary used to populate the system
+ * tray menu. Online is true when the interface is currently running (present
+ * in `wg show all dump`).
+ */
+export interface TrayInterface {
+    "name": string;
+    "online": boolean;
+}
+
 export interface UpdatePeerMetaRequest {
     "serverId": string;
     "interface": string;

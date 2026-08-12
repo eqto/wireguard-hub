@@ -43,7 +43,40 @@
   onMount(async () => {
     initTheme();
     await loadServers();
+    await tryAutoLoginLocal();
   });
+
+  // tryAutoLoginLocal checks for saved local sudo credentials and, if present,
+  // attempts to connect to the local machine so its status is fresh, but does
+  // not navigate away from the server list. Failures are silently ignored
+  // (the local server is just marked offline) per the desired UX.
+  async function tryAutoLoginLocal() {
+    try {
+      const result = await ServerService.GetLocalConfig();
+      const cfg = unwrapResponse(result);
+      if (!cfg?.configured) return;
+    } catch {
+      return;
+    }
+    connecting = "local";
+    try {
+      const result = await WireguardService.GetStatus("local");
+      unwrapResponse(result);
+      servers.update((list) =>
+        list.map((s) =>
+          s.id === "local" ? { ...s, status: "connected" as const } : s,
+        ),
+      );
+    } catch {
+      servers.update((list) =>
+        list.map((s) =>
+          s.id === "local" ? { ...s, status: "offline" as const } : s,
+        ),
+      );
+    } finally {
+      connecting = null;
+    }
+  }
 
   async function loadServers() {
     loading.set(true);

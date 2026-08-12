@@ -14,16 +14,44 @@ bindings under `frontend/src/bindings/...` and are unwrapped with
 ## System tray and window lifecycle
 
 The app registers a system tray icon (built from `build/icon.png`) with a
-tooltip "WireguardHub — click to show/hide" and a menu containing **Show
-WireguardHub** and **Quit**. Clicking the tray icon toggles the main window's
-visibility; the **Show WireguardHub** menu item reveals and focuses it;
-**Quit** terminates the app.
+tooltip "WireguardHub — click to show/hide". Clicking the tray icon opens a
+**dynamic menu** whose contents depend on the local machine's state:
+
+- When local sudo credentials are **not** configured, the menu contains only
+  **Show WireguardHub** and **Quit**.
+- When local sudo credentials **are** configured, the menu lists each local
+  WireGuard interface (one per `/etc/wireguard/*.conf`) as a **submenu**
+  titled with its name and current state, e.g. `● wg0 (Online)` or
+  `○ wg0 (Offline)`. Expanding the submenu shows a disabled status line and
+  two action items: **Connect** and **Disconnect**. Only the applicable
+  action is enabled (Connect when offline, Disconnect when online). Clicking
+  the enabled action toggles the interface directly
+  (`BringUpInterface`/`BringDownInterface` on the local machine) and
+  refreshes the menu — it does **not** open or focus the main window. The
+  window is opened via the separate **Show WireguardHub** item.
+
+The menu is rebuilt every 5 seconds by a background goroutine (using silent
+execs so the Terminal panel is not polluted), so bringing an interface up or
+down is reflected in the tray within a few seconds. The **Show WireguardHub**
+menu item reveals and focuses the window; **Quit** terminates the app.
 
 Closing the main window (the `WindowClosing` event) is intercepted: the event
 is cancelled and the window is hidden to the tray instead of quitting. The app
 only terminates via the tray's **Quit** menu item. On macOS,
 `ApplicationShouldTerminateAfterLastWindowClosed` is `false` to match this
 behavior.
+
+### Startup auto-login
+
+On startup, after loading the server list, the app checks
+`GetLocalConfig`. If saved local sudo credentials exist (`configured` is
+true), it automatically calls `GetStatus("local")` to bring the local
+server online (its status dot turns green/red accordingly) but does **not**
+navigate to the local dashboard — the user stays on the server list page.
+If the auto-login fails (e.g. wrong saved password), the failure is
+silently ignored: the local server is marked `offline` and the user stays on
+the server list with no modal or toast. If no saved credentials exist, the
+app stays on the server list as before.
 
 ## Navigation overview
 

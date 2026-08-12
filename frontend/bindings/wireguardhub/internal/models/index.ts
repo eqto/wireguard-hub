@@ -9,6 +9,7 @@ export type {
     LocalConfig,
     ServerConfig,
     TestConnectionResult,
+    TrayInterface,
     UpdatePeerMetaRequest,
     WGInterface,
     WGPeer,
