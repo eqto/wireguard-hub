@@ -23,6 +23,7 @@ WireguardHub/
 │   ├── models/models.go                 # Data structures (ServerConfig, WGInterface, WGPeer, …)
 │   ├── config/store.go                  # YAML config store (servers.yaml + local.yaml)
 │   ├── ssh/
+│   │   ├── base.go                      # BaseExecutor — shared event emission + sudo-password rewriting
 │   │   ├── client.go                    # SSH connection manager (password/key auth, jump host)
 │   │   └── executor.go                  # Executor interface (shared by SSH + local clients)
 │   ├── local/
@@ -32,6 +33,7 @@ WireguardHub/
 │   ├── server/service.go                # ServerService — CRUD, session pooling, local config
 │   └── wireguard/
 │       ├── service.go                   # Status, parsing, server-info caching
+│       ├── config.go                    # WireGuard config parser/serializer (wgConfigLine, wgConfigSection)
 │       ├── install.go                   # InstallWireGuard dispatch + runInstallStep + emitInstallDone + CancelInstall
 │       ├── install_apt.go               # apt-get install (with dpkg-lock retry)
 │       ├── install_dnf.go               # dnf install
@@ -103,6 +105,8 @@ type Executor interface {
 }
 ```
 
+Both implementations embed `*BaseExecutor` (`internal/ssh/base.go`), which holds the shared `SudoPassword`, `ServerID`, and `OnExec` callback fields and provides a single implementation of event emission, sudo-password rewriting (`sudo <cmd>` → `sudo -S -p '' <cmd>` with password piped to stdin), and the emit-wrapping used by the non-silent `Exec*` methods.
+
 Two implementations:
 - **`ssh.Client`** (`internal/ssh/client.go`) — connects via `golang.org/x/crypto/ssh`, supports password/private-key auth (with optional passphrase), jump hosts, sudo via `sudo -S` (password piped to stdin), and session pooling per server ID.
 - **`local.Client`** (`internal/local/`) — runs commands locally via `os/exec`. The shared `client.go` holds the struct, printf wrappers, and delegating methods; the OS-specific `execInternal` and `ExecStreaming` live in `client_unix.go` (`//go:build !windows`, bash + `sudo -S`) and `client_windows.go` (`//go:build windows`, stub that returns "not supported"). Used for local mode (server ID `"local"`).
@@ -130,7 +134,7 @@ Exposed to frontend via Wails bindings:
 ### WireGuardService (`internal/wireguard/`)
 Split across multiple files but exposed as a single `Service` via Wails bindings:
 
-**`service.go`** — status, parsing, server-info caching:
+**`service.go`** + **`config.go`** — status, parsing, server-info caching. `config.go` holds the WireGuard config parser/serializer (`wgConfigLine`, `wgConfigSection`) used by `GetStatus`, `CreateInterface`, and the peer methods to read, edit, and rewrite `/etc/wireguard/<name>.conf` while preserving comments and formatting:
 
 | Method | Returns | Description |
 |--------|---------|-------------|
