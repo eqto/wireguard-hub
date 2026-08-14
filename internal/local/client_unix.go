@@ -12,6 +12,11 @@ import (
 	"wireguardhub/internal/ssh"
 )
 
+// commandExistsCmd returns the shell command to check if a binary exists on PATH.
+func commandExistsCmd(name string) string {
+	return "command -v " + name
+}
+
 // execInternal runs a command locally and returns stdout/stderr/error
 // without emitting any terminal events.
 func (c *Client) execInternal(cmd string, input string) (string, string, error) {

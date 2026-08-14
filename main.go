@@ -21,6 +21,14 @@ var assets embed.FS
 var trayIcon []byte
 
 func main() {
+	// On Windows, check if we were invoked as a tunnel service
+	// (/tunnelservice <confpath>). If so, run the tunnel service instead
+	// of starting the Wails UI. This is how WireGuardTunnel$<name> services
+	// work — the SCM starts our exe with this argument.
+	if checkTunnelServiceArg() {
+		return
+	}
+
 	serverSvc := server.NewService()
 	wgSvc := wireguard.NewService(serverSvc)
 

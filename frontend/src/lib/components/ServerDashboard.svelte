@@ -54,6 +54,10 @@
   let status = $state<any>(null);
   let isLoading = $state(false);
   let serverInfo = $derived($servers.find((s) => s.id === serverId));
+  // Service management is available on Unix (systemd) or Windows (SCM).
+  let canManageService = $derived(
+    status?.hasSystemd || status?.platform === "windows",
+  );
   let editingPeer = $state<any>(null);
   let editingPeerIface = $state("");
   let editingPeerIsClient = $state(false);
@@ -365,12 +369,21 @@
         </button>
       {:else}
         <p class="dashboard-empty-text" style="color: var(--text-muted);">
-          WireGuard is not installed on this server
+          {status?.platform === "windows"
+            ? "WireGuard driver not installed. Create a tunnel to install it automatically."
+            : "WireGuard is not installed on this server"}
         </p>
-        <button onclick={handleInstallWG} class="btn btn-primary">
-          <Download class="icon" />
-          Install WireGuard
-        </button>
+        {#if status?.platform !== "windows"}
+          <button onclick={handleInstallWG} class="btn btn-primary">
+            <Download class="icon" />
+            Install WireGuard
+          </button>
+        {:else}
+          <button onclick={handleInstallWG} class="btn btn-primary">
+            <Download class="icon" />
+            Check Driver Status
+          </button>
+        {/if}
       {/if}
     </div>
   {:else if interfaces.length === 0}
@@ -454,7 +467,7 @@
                   <Sync class="icon" style="color: var(--text-secondary);" />
                 </button>
               {/if}
-              {#if status?.hasSystemd}
+              {#if canManageService}
                 {#if iface.serviceEnabled}
                   <button
                     onclick={() => handleDisableService(iface.name)}
@@ -467,7 +480,7 @@
                   <button
                     onclick={() => handleEnableService(iface.name)}
                     class="btn-icon btn-icon-small"
-                    title="Run as systemd service (autostart on boot)"
+                    title="Enable autostart on boot"
                   >
                     <Plug class="icon" style="color: var(--text-muted);" />
                   </button>
@@ -607,7 +620,7 @@
                   <Sync class="icon" style="color: var(--text-secondary);" />
                 </button>
               {/if}
-              {#if status?.hasSystemd}
+              {#if canManageService}
                 {#if iface.serviceEnabled}
                   <button
                     onclick={() => handleDisableService(iface.name)}
@@ -620,7 +633,7 @@
                   <button
                     onclick={() => handleEnableService(iface.name)}
                     class="btn-icon btn-icon-small"
-                    title="Run as systemd service (autostart on boot)"
+                    title="Enable autostart on boot"
                   >
                     <Plug class="icon" style="color: var(--text-muted);" />
                   </button>

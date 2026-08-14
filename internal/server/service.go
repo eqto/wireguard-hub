@@ -8,6 +8,7 @@ import (
 	"wireguardhub/internal/config"
 	"wireguardhub/internal/local"
 	"wireguardhub/internal/models"
+	"wireguardhub/internal/platform"
 	"wireguardhub/internal/ssh"
 
 	"github.com/google/uuid"
@@ -345,11 +346,22 @@ func (s *Service) GetLocalConfig() (models.LocalConfig, error) {
 	defer s.mu.RUnlock()
 
 	if s.localConfig == nil {
+		// On Windows, "configured" means the process is elevated (no sudo
+		// password needed). On Unix, no local config means not configured.
+		if platform.GetPlatform() == "windows" {
+			return models.LocalConfig{
+				Configured: platform.IsElevated(),
+			}, nil
+		}
 		return models.LocalConfig{}, nil
 	}
 	cfg := *s.localConfig
 	cfg.Password = ""
-	cfg.Configured = s.localConfig.Password != ""
+	if platform.GetPlatform() == "windows" {
+		cfg.Configured = platform.IsElevated()
+	} else {
+		cfg.Configured = s.localConfig.Password != ""
+	}
 	return cfg, nil
 }
 
@@ -464,4 +476,37 @@ func (s *Service) CloseAll() {
 		client.Close()
 		delete(s.clients, id)
 	}
+}
+
+// GetPlatform returns the current platform identifier ("windows" or "unix").
+// The frontend uses this to decide which dashboard variant to show.
+func (s *Service) GetPlatform() (string, error) {
+	return platform.GetPlatform(), nil
+}
+
+// IsAutoStartEnabled reports whether WireguardHub is configured to start
+// automatically with the OS. On Windows, this checks the HKCU Run key.
+// On Unix, this always returns false (autostart is per-interface via systemd).
+func (s *Service) IsAutoStartEnabled() (bool, error) {
+	return platform.IsAutoStartEnabled()
+}
+
+// SetAutoStart enables or disables WireguardHub starting automatically with
+// the OS. On Windows, this writes/removes the HKCU Run registry value.
+// On Unix, this is a no-op.
+func (s *Service) SetAutoStart(enabled bool) (bool, error) {
+	if err := platform.SetAutoStart(enabled); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// RelaunchAsAdmin restarts WireguardHub with administrator privileges.
+// On Windows, this uses ShellExecute("runas"). The current process should
+// exit after calling this. On Unix, this is a no-op.
+func (s *Service) RelaunchAsAdmin() (bool, error) {
+	if err := platform.RelaunchAsAdmin(); err != nil {
+		return false, err
+	}
+	return true, nil
 }

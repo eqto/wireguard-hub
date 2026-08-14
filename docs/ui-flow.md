@@ -17,15 +17,18 @@ The app registers a system tray icon (built from `build/icon.png`) with a
 tooltip "WireguardHub — click to show/hide". Clicking the tray icon opens a
 **dynamic menu** whose contents depend on the local machine's state:
 
-- When local sudo credentials are **not** configured, the menu contains only
-  **Show WireguardHub** and **Quit**.
-- When local sudo credentials **are** configured, the menu lists each local
-  WireGuard interface (one per `/etc/wireguard/*.conf`) as a **submenu**
-  titled with its name and current state, e.g. `● wg0 (Online)` or
-  `○ wg0 (Offline)`. Expanding the submenu shows a disabled status line and
-  two action items: **Connect** and **Disconnect**. Only the applicable
-  action is enabled (Connect when offline, Disconnect when online). Clicking
-  the enabled action toggles the interface directly
+- When local management is **not** configured (no sudo credentials on Unix,
+  or not elevated on Windows), the menu contains only **Show WireguardHub**
+  and **Quit**.
+- When local management **is** configured, the menu lists each local
+  WireGuard interface as a **submenu** titled with its name and current
+  state, e.g. `● wg0 (Online)` or `○ wg0 (Offline)`. On Unix, interfaces are
+  discovered from `/etc/wireguard/*.conf`; on Windows, from the WireGuard
+  config directory (`C:\Program Files\WireGuard\Data\Configurations\`).
+  Expanding the submenu shows a disabled status line and two action items:
+  **Connect** and **Disconnect**. Only the applicable action is enabled
+  (Connect when offline, Disconnect when online). Clicking the enabled
+  action toggles the interface directly
   (`BringUpInterface`/`BringDownInterface` on the local machine) and
   refreshes the menu — it does **not** open or focus the main window. The
   window is opened via the separate **Show WireguardHub** item.
@@ -422,11 +425,12 @@ Read-only display of a WireGuard config file.
 
 ### Local Management Setup (`LocalSetupModal.svelte`)
 
-Configures sudo credentials for managing WireGuard on the local machine. On
-mount, loads any saved `GetLocalConfig` (username + `configured` flag) and
-focuses the username input.
+Configures local WireGuard management. The modal adapts to the platform
+(detected via `GetPlatform`):
 
-**Fields**
+**Unix path** — configures sudo credentials. On mount, loads any saved
+`GetLocalConfig` (username + `configured` flag) and focuses the username
+input.
 
 | Field            | Type     | Default | Notes                                  |
 | ---------------- | -------- | ------- | -------------------------------------- |
@@ -435,17 +439,25 @@ focuses the username input.
 | Save password    | checkbox | `false` | If checked, persists credentials via   |
 |                  |          |         | `SaveLocalConfig`.                     |
 
+**Windows path** — checks administrator elevation status. If not elevated,
+shows a "Relaunch as Administrator" button (calls `RelaunchAsAdmin`). If
+elevated, shows a success banner and an autostart checkbox (calls
+`SetAutoStart`). No username/password fields are shown.
+
 **Test result banner** — green on success, red on failure (only failures are
 shown; success closes the modal).
 
 **Actions**
 
-- **Cancel** — closes the modal.
-- **Open** (primary) — disabled while saving or if password is empty. Calls
-  `SetLocalSessionCredentials`, then verifies with `GetStatus("local")`. On
-  success optionally saves credentials and calls `onConfigured`, which closes
-  the modal and selects the local server. On failure clears session
-  credentials and shows the error banner.
+- **Cancel** — closes the modal (Unix and elevated Windows only).
+- **Open** / **Connect** (primary) — Unix: disabled while saving or if
+  password is empty. Calls `SetLocalSessionCredentials`, then verifies with
+  `GetStatus("local")`. On success optionally saves credentials and calls
+  `onConfigured`. On failure clears session credentials and shows the error
+  banner. Windows (elevated): verifies with `GetStatus("local")` and calls
+  `onConfigured`.
+- **Relaunch as Administrator** (Windows, not elevated) — calls
+  `RelaunchAsAdmin`; the app exits and relaunches with elevated privileges.
 
 ### Confirm Dialog (`ConfirmDialog.svelte`)
 
@@ -520,6 +532,10 @@ All UI actions ultimately call one of two generated Wails services.
 | `SetLocalSessionCredentials`    | `LocalSetupModal.handleSave`             |
 | `SaveLocalConfig`               | `LocalSetupModal.handleSave`             |
 | `ClearLocalSessionCredentials`  | `LocalSetupModal.handleSave` (on failure) |
+| `GetPlatform`                   | `LocalSetupModal.onMount`                |
+| `IsAutoStartEnabled`            | `LocalSetupModal.onMount` (Windows)      |
+| `SetAutoStart`                  | `LocalSetupModal.handleToggleAutoStart` (Windows) |
+| `RelaunchAsAdmin`               | `LocalSetupModal.handleRelaunchAsAdmin` (Windows) |
 
 ### `WireguardService` (`internal/wireguard/service`)
 

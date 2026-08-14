@@ -90,8 +90,12 @@ Section
     !insertmacro wails.webview2runtime
 
     SetOutPath $INSTDIR
-    
+
     !insertmacro wails.files
+
+    # Install wireguard.dll (WireGuardNT driver) alongside the executable.
+    # The driver is loaded at runtime via LoadLibraryEx from the app directory.
+    File /nonfatal "..\..\..\bin\wireguard.dll"
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"

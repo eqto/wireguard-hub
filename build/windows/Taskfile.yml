@@ -52,6 +52,9 @@ tasks:
         vars:
           ARCH: '{{.ARCH}}'
       - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.BIN_DIR}}/{{.APP_NAME}}.exe"'
+      # Copy wireguard.dll (WireGuardNT driver) to the output directory.
+      # The driver is loaded at runtime via LoadLibraryEx from the app directory.
+      - '{{.ROOT_DIR}}/scripts/copy-dll.sh "{{.BIN_DIR}}" "{{.ARCH | default ARCH}}"'
       - cmd: powershell Remove-item *.syso
         platforms: [windows]
       - cmd: rm -f *.syso

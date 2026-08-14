@@ -115,4 +115,5 @@ export interface WGStatus {
     "packageManager"?: string;
     "wgNotInstalled"?: boolean;
     "hasSystemd"?: boolean;
+    "platform"?: string;
 }

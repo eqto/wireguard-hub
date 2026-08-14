@@ -25,6 +25,11 @@ Thumbs.db
 build/linux/appimage/build
 build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 
+# WireGuardNT driver DLL (downloaded, not committed)
+resources/wireguard-nt/wgnt.zip
+resources/wireguard-nt/wireguard-nt/
+*.syso
+
 # Environment
 .env
 .env.local

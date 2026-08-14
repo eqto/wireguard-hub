@@ -1,6 +1,6 @@
 # WireguardHub — Architecture
 
-A cross-platform desktop app built with Wails 3 (Go + Svelte 5) to manage WireGuard on remote servers over SSH or on the local machine directly. Supports full interface lifecycle, peer management, systemd service integration, a live terminal panel, and dark/light themes.
+A cross-platform desktop app built with Wails 3 (Go + Svelte 5) to manage WireGuard on remote servers over SSH or on the local machine directly. Supports full interface lifecycle, peer management, systemd service integration (Unix) / Windows service management (Windows), a live terminal panel, and dark/light themes.
 
 ## Tech Stack
 
@@ -13,35 +13,65 @@ A cross-platform desktop app built with Wails 3 (Go + Svelte 5) to manage WireGu
 - **adrg/xdg** — cross-platform config file paths
 - **google/uuid** — server profile IDs
 - **gopkg.in/yaml.v3** — YAML encoding/decoding
+- **golang.zx2c4.com/wireguard/windows** — WireGuardNT driver API, config parser, and tunnel service runner (Windows only)
 
 ## Project Structure
 
 ```
 WireguardHub/
-├── main.go                              # Entry point, register services, window config
+├── main.go                              # Entry point, register services, window config, tray menu
+├── main_windows.go                      # Tunnel service handler (/tunnelservice arg) — `//go:build windows`
+├── main_other.go                        # No-op tunnel service check — `//go:build !windows`
 ├── internal/
 │   ├── models/models.go                 # Data structures (ServerConfig, WGInterface, WGPeer, …)
 │   ├── config/store.go                  # YAML config store (servers.yaml + local.yaml)
+│   ├── platform/                        # Platform helpers (elevation, autostart, platform detection)
+│   │   ├── elevate_windows.go           # IsElevated(), RelaunchAsAdmin() via ShellExecute("runas")
+│   │   ├── elevate_unix.go              # No-op (sudo handles elevation)
+│   │   ├── autostart_windows.go         # HKCU Run key autostart
+│   │   ├── autostart_unix.go            # No-op (systemd handles autostart)
+│   │   ├── platform_windows.go          # GetPlatform() → "windows"
+│   │   └── platform_unix.go             # GetPlatform() → "unix"
 │   ├── ssh/
 │   │   ├── base.go                      # BaseExecutor — shared event emission + sudo-password rewriting
 │   │   ├── client.go                    # SSH connection manager (password/key auth, jump host)
-│   │   └── executor.go                  # Executor interface (shared by SSH + local clients)
+│   │   ├── executor.go                  # Executor interface (shared by SSH + local clients)
+│   │   ├── verify_unix.go               # VerifyWGAndSudo (wg --version + sudo check) — `//go:build !windows`
+│   │   └── verify_windows.go            # VerifyWGAndSudo (elevation + driver check) — `//go:build windows`
 │   ├── local/
 │   │   ├── client.go                    # Shared local Executor impl (struct, printf wrappers, delegating methods)
 │   │   ├── client_unix.go               # Unix exec (bash -c, sudo -S, processCloser) — `//go:build !windows`
-│   │   └── client_windows.go            # Windows exec stub (returns "not supported") — `//go:build windows`
-│   ├── server/service.go                # ServerService — CRUD, session pooling, local config
+│   │   └── client_windows.go            # Windows exec (PowerShell -NoProfile -Command) — `//go:build windows`
+│   ├── server/service.go                # ServerService — CRUD, session pooling, local config, platform/autostart/relaunch
 │   └── wireguard/
-│       ├── service.go                   # Status, parsing, server-info caching
+│       ├── service.go                   # Cross-platform: parsing (parseWGDump, parseInterfaceConfig), struct
+│       ├── service_unix.go              # Unix GetStatus, fillServerInfo, GetLocalInterfaceSummary — `//go:build !windows`
+│       ├── service_windows.go           # Windows GetStatus (driver API), fillServerInfo, GetLocalInterfaceSummary — `//go:build windows`
 │       ├── config.go                    # WireGuard config parser/serializer (wgConfigLine, wgConfigSection)
-│       ├── install.go                   # InstallWireGuard dispatch + runInstallStep + emitInstallDone + CancelInstall
-│       ├── install_apt.go               # apt-get install (with dpkg-lock retry)
-│       ├── install_dnf.go               # dnf install
-│       ├── install_yum.go               # yum install (epel-release + wireguard-tools)
-│       ├── install_pacman.go            # pacman install
-│       ├── detect.go                    # detectPackageManager, hasSystemd, isServiceEnabled
-│       ├── interface.go                 # Interface lifecycle + service management
-│       └── peer.go                      # Peer add/remove/update + client config generation
+│       ├── install.go                   # Cross-platform: emitInstallDone, CancelInstall
+│       ├── install_unix.go              # Unix InstallWireGuard dispatch + runInstallStep — `//go:build !windows`
+│       ├── install_windows.go           # Windows InstallWireGuard (driver check) — `//go:build windows`
+│       ├── install_apt.go               # apt-get install (with dpkg-lock retry) — `//go:build !windows`
+│       ├── install_dnf.go               # dnf install — `//go:build !windows`
+│       ├── install_yum.go               # yum install (epel-release + wireguard-tools) — `//go:build !windows`
+│       ├── install_pacman.go            # pacman install — `//go:build !windows`
+│       ├── detect_unix.go               # Unix: detectPackageManager, hasSystemd, isServiceEnabled — `//go:build !windows`
+│       ├── detect_windows.go            # Windows: isServiceRunning, isServiceEnabled (SCM) — `//go:build windows`
+│       ├── interface_unix.go            # Unix interface lifecycle (wg-quick, systemctl) — `//go:build !windows`
+│       ├── interface_windows.go         # Windows interface lifecycle (SCM, tunnel service) — `//go:build windows`
+│       ├── peer_unix.go                 # Unix peer ops (wg set, config file editing) — `//go:build !windows`
+│       ├── peer_windows.go              # Windows peer ops (config file editing, service restart) — `//go:build windows`
+│       ├── peer_helpers.go              # Cross-platform: buildPeerSection, generateClientConfig, removePeerSection
+│       ├── paths_unix.go                # Unix config paths (/etc/wireguard/) — `//go:build !windows`
+│       └── paths_windows.go             # Windows config paths (C:\Program Files\WireGuard\Data\Configurations\) — `//go:build windows`
+├── resources/
+│   ├── README.md                        # How to download wireguard.dll
+│   ├── resource.rc                      # Windows resource script (for windres-based embedding)
+│   └── wireguard-nt/                    # Downloaded WireGuardNT SDK (wireguard.dll for amd64/x86/arm64)
+├── scripts/
+│   └── copy-dll.sh                      # Copy wireguard.dll to output dir after build
+├── tools/
+│   └── gen-syso/                        # Placeholder for future .syso generation tool
 ├── frontend/
 │   ├── src/
 │   │   ├── main.ts                      # App bootstrap
@@ -109,7 +139,7 @@ Both implementations embed `*BaseExecutor` (`internal/ssh/base.go`), which holds
 
 Two implementations:
 - **`ssh.Client`** (`internal/ssh/client.go`) — connects via `golang.org/x/crypto/ssh`, supports password/private-key auth (with optional passphrase), jump hosts, sudo via `sudo -S` (password piped to stdin), and session pooling per server ID.
-- **`local.Client`** (`internal/local/`) — runs commands locally via `os/exec`. The shared `client.go` holds the struct, printf wrappers, and delegating methods; the OS-specific `execInternal` and `ExecStreaming` live in `client_unix.go` (`//go:build !windows`, bash + `sudo -S`) and `client_windows.go` (`//go:build windows`, stub that returns "not supported"). Used for local mode (server ID `"local"`).
+- **`local.Client`** (`internal/local/`) — runs commands locally via `os/exec`. The shared `client.go` holds the struct, printf wrappers, and delegating methods; the OS-specific `execInternal` and `ExecStreaming` live in `client_unix.go` (`//go:build !windows`, bash + `sudo -S`) and `client_windows.go` (`//go:build windows`, PowerShell `-NoProfile -Command`). On Windows, the local executor is used for general command execution, but WireGuard management is handled directly by the `wireguard.Service` Windows implementation using the WireGuardNT driver API and Windows Service Control Manager (SCM) — no shell commands are needed for tunnel lifecycle. Used for local mode (server ID `"local"`).
 
 Both emit `ssh.ExecEvent`s (`command`/`output`/`done`) that the backend forwards to the frontend via the Wails `ssh-terminal` event, driving the Terminal panel. `ExecSilent*` variants skip event emission and are used for commands that touch private keys or config files.
 

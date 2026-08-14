@@ -71,6 +71,11 @@ export function GetLocalInterfaceSummary(): $CancellablePromise<models$0.TrayInt
     return $Call.ByID(1880731476);
 }
 
+/**
+ * GetStatus retrieves the WireGuard status for the given server. On Unix,
+ * this uses `wg show all dump` for live stats and reads /etc/wireguard/*.conf
+ * for configured interfaces.
+ */
 export function GetStatus(serverID: string): $CancellablePromise<models$0.WGStatus> {
     return $Call.ByID(1337592116, serverID);
 }

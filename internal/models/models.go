@@ -56,6 +56,7 @@ type WGStatus struct {
 	PackageManager string        `yaml:"packageManager,omitempty" json:"packageManager,omitempty"`
 	WGNotInstalled bool          `yaml:"wgNotInstalled,omitempty" json:"wgNotInstalled,omitempty"`
 	HasSystemd     bool          `yaml:"hasSystemd,omitempty" json:"hasSystemd,omitempty"`
+	Platform       string        `yaml:"platform,omitempty" json:"platform,omitempty"`
 }
 
 type AddPeerRequest struct {

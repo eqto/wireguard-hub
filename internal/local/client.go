@@ -56,8 +56,10 @@ func (c *Client) ExecSilent(cmd string) (string, string, error) {
 }
 
 // CommandExists checks whether a binary is available on the server's PATH.
+// The actual command used is platform-specific (command -v on Unix,
+// where.exe on Windows) — see commandExistsCmd in the platform-specific files.
 func (c *Client) CommandExists(name string) bool {
-	_, _, err := c.ExecSilent("command -v " + name)
+	_, _, err := c.ExecSilent(commandExistsCmd(name))
 	return err == nil
 }
 

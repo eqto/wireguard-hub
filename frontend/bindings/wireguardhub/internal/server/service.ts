@@ -44,6 +44,14 @@ export function GetLocalConfig(): $CancellablePromise<models$0.LocalConfig> {
     return $Call.ByID(383668778);
 }
 
+/**
+ * GetPlatform returns the current platform identifier ("windows" or "unix").
+ * The frontend uses this to decide which dashboard variant to show.
+ */
+export function GetPlatform(): $CancellablePromise<string> {
+    return $Call.ByID(443269406);
+}
+
 export function GetServers(): $CancellablePromise<models$0.ServerConfig[] | null> {
     return $Call.ByID(247613383);
 }
@@ -60,8 +68,35 @@ export function HasServerSessionCredentials(serverID: string): $CancellablePromi
     return $Call.ByID(3197142552, serverID);
 }
 
+/**
+ * IsAutoStartEnabled reports whether WireguardHub is configured to start
+ * automatically with the OS. On Windows, this checks the HKCU Run key.
+ * On Unix, this always returns false (autostart is per-interface via systemd).
+ */
+export function IsAutoStartEnabled(): $CancellablePromise<boolean> {
+    return $Call.ByID(3346463733);
+}
+
+/**
+ * RelaunchAsAdmin restarts WireguardHub with administrator privileges.
+ * On Windows, this uses ShellExecute("runas"). The current process should
+ * exit after calling this. On Unix, this is a no-op.
+ */
+export function RelaunchAsAdmin(): $CancellablePromise<boolean> {
+    return $Call.ByID(3849161912);
+}
+
 export function SaveLocalConfig(cfg: models$0.LocalConfig): $CancellablePromise<boolean> {
     return $Call.ByID(771587187, cfg);
+}
+
+/**
+ * SetAutoStart enables or disables WireguardHub starting automatically with
+ * the OS. On Windows, this writes/removes the HKCU Run registry value.
+ * On Unix, this is a no-op.
+ */
+export function SetAutoStart(enabled: boolean): $CancellablePromise<boolean> {
+    return $Call.ByID(3776419782, enabled);
 }
 
 export function SetLocalSessionCredentials(username: string, password: string): $CancellablePromise<boolean> {

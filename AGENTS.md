@@ -43,3 +43,37 @@ only — consult the full doc for field/action details.
   `WireguardService` (`internal/wireguard/service`) via generated bindings in
   `frontend/src/bindings/...`, unwrapped with `unwrapResponse`
   (`src/lib/utils.ts`). See the full doc for the method-to-UI mapping.
+
+## Build commands
+
+- **Frontend build**: `cd frontend && bun run build`
+- **Frontend dev**: `cd frontend && bun run dev`
+- **Go vet (cross-platform)**: `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...`
+- **Windows build (cross-compile from Linux)**:
+  `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o bin/wireguardhub.exe ./`
+- **Windows build with Wails Taskfile**: `task windows:build` (also copies
+  `wireguard.dll` to the output directory via `scripts/copy-dll.sh`)
+- **Regenerate bindings**: `GOOS=windows GOARCH=amd64 wails3 generate bindings -d frontend/bindings`
+
+## Windows-specific notes
+
+- WireGuard management on Windows uses the `golang.zx2c4.com/wireguard/windows`
+  driver API and Windows Service Control Manager (SCM) directly — no shell
+  commands (`wg`, `wg-quick`, `systemctl`) are used.
+- `wireguard.dll` (WireGuardNT driver) must be present in the executable's
+  directory. Download it via `scripts/copy-dll.sh` or manually from
+  <https://download.wireguard.com/wireguard-nt/wireguard-nt-1.1.zip>.
+- Each tunnel runs as a separate Windows service (`WireGuardTunnel$<name>`)
+  using the app's own executable with a `/tunnelservice <confpath>` argument.
+- Config files are stored in `C:\Program Files\WireGuard\Data\Configurations\`
+  (same as the official WireGuard app) for interoperability.
+- Elevation is handled via `RelaunchAsAdmin` (ShellExecute "runas"), not via
+  sudo credentials. The manifest uses `asInvoker`.
+- Platform-specific code uses `//go:build windows` and `//go:build !windows`
+  build tags. Key split files: `service_{unix,windows}.go`,
+  `interface_{unix,windows}.go`, `peer_{unix,windows}.go`,
+  `detect_{unix,windows}.go`, `install_{unix,windows}.go`,
+  `paths_{unix,windows}.go`, `client_{unix,windows}.go` (local executor),
+  `verify_{unix,windows}.go`, `elevate_{unix,windows}.go`,
+  `autostart_{unix,windows}.go`, `platform_{unix,windows}.go`,
+  `main_windows.go` / `main_other.go`.
