@@ -2,7 +2,7 @@
 
 ## Git commit conventions
 
-- Do NOT add the "Generated with Devin" footer or the `Co-Authored-By: Devin` line to commit messages. Write plain commit messages only.
+- IMPORTANT: Never add AI attribution to commit messages: no "Generated with" footers and no `Co-Authored-By` lines for any AI tool or agent. Write plain commit messages only.
 
 ## Workflow rule
 
