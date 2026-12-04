@@ -182,7 +182,6 @@
             id="edit-peer-name"
             bind:value={name}
             type="text"
-            placeholder="e.g. Alice's laptop"
             class="input"
           />
         </div>
@@ -193,7 +192,6 @@
             id="edit-peer-description"
             bind:value={description}
             type="text"
-            placeholder="e.g. Work laptop for remote access"
             class="input"
           />
         </div>

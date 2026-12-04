@@ -294,8 +294,8 @@ provided.
 
 | Field                       | Type     | Default        | Notes                                              |
 | --------------------------- | -------- | -------------- | -------------------------------------------------- |
-| Name                        | text     | `""`           | Required. Placeholder "My VPN Server".             |
-| Hostname or IP Address      | text     | `""`           | Required. Placeholder "192.168.1.1".               |
+| Name                        | text     | `""`           | Required.                                           |
+| Hostname or IP Address      | text     | `""`           | Required.                                           |
 | Port                        | number   | `22`           | Required.                                           |
 | Connect via (optional)      | select   | `""` (direct)  | Only shown if jump-host candidates exist. Lists    |
 |                             |          |                | servers that are not the edited server and do not  |
@@ -390,8 +390,8 @@ peers, "Server Configuration" for client interfaces.
 | Field        | Type | Default         | Notes                                  |
 | ------------ | ---- | --------------- | -------------------------------------- |
 | Public Key   | read-only display | —    | Shown as "Public Key: <key>" (mono).   |
-| Name         | text | peer's name     | e.g. "Alice's laptop".                 |
-| Description  | text | peer's desc     | e.g. "Work laptop for remote access".  |
+| Name         | text | peer's name     | Optional peer display name.            |
+| Description  | text | peer's desc     | Optional peer description.             |
 
 **Client interface mode** (`isClientInterface = true`)
 

@@ -98,7 +98,6 @@
         <input
           bind:value={name}
           type="text"
-          placeholder="My VPN Server"
           class="input"
         />
       </div>
@@ -109,7 +108,6 @@
           <input
             bind:value={host}
             type="text"
-            placeholder="192.168.1.1"
             class="input"
           />
         </div>
